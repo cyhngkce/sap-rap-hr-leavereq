@@ -1,0 +1,35 @@
+@EndUserText.label : 'HR Personel Ana Tablosu'
+@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE
+@AbapCatalog.tableCategory : #TRANSPARENT
+@AbapCatalog.deliveryClass : #A
+@AbapCatalog.dataMaintenance : #RESTRICTED
+define table zhr_employeeks_d {
+
+  key client         : abap.clnt not null;
+  key employeeuuid   : sysuuid_x16 not null;
+  employeeid         : abap.char(10);
+  departmentid       : abap.char(10) not null;
+  departmentname     : abap.char(100);
+  firstname          : abap.char(50);
+  lastname           : abap.char(50);
+  fullname           : abap.char(101);
+  email              : abap.char(100);
+  jobtitle           : abap.char(50);
+  hiredate           : abap.dats;
+  annualleavequota   : abap.dec(5,1);
+  salarycurrency     : waers;
+  @Semantics.amount.currencyCode : 'zhr_employeeks_d.salarycurrency'
+  monthlysalary      : abap.curr(15,2);
+  isactive           : abap_boolean;
+  usedleavedays      : abap.dec(5,1);
+  remainingleavedays : abap.dec(5,1);
+  leaveusagepct      : abap.dec(5,2);
+  leavecriticality   : abap.int1;
+  activecriticality  : abap.int1;
+  createdby          : syuname;
+  createdat          : timestampl;
+  changedby          : syuname;
+  changedat          : timestampl;
+  "%admin"           : include sych_bdl_draft_admin_inc;
+
+}

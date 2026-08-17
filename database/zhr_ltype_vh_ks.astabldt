@@ -1,0 +1,13 @@
+@EndUserText.label : 'HR Izin Tipi Value Help Tablosu'
+@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE
+@AbapCatalog.tableCategory : #TRANSPARENT
+@AbapCatalog.deliveryClass : #A
+@AbapCatalog.dataMaintenance : #RESTRICTED
+define table zhr_ltype_vh_ks {
+
+  key client     : abap.clnt not null;
+  key leave_type : abap.char(4) not null;
+  type_text      : abap.char(50);
+  affects_quota  : abap_boolean;
+
+}

@@ -1,0 +1,23 @@
+@EndUserText.label : 'HR Izin Talebi Tablosu'
+@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE
+@AbapCatalog.tableCategory : #TRANSPARENT
+@AbapCatalog.deliveryClass : #A
+@AbapCatalog.dataMaintenance : #RESTRICTED
+define table zhr_leave_req_ks {
+
+  key client     : abap.clnt not null;
+  key leave_uuid : sysuuid_x16 not null;
+  employee_uuid  : sysuuid_x16 not null;
+  leave_id       : abap.char(10);
+  leave_type     : abap.char(4);
+  start_date     : abap.dats;
+  end_date       : abap.dats;
+  leave_days     : abap.dec(5,1);
+  status         : abap.char(1);
+  note_text      : abap.char(255);
+  created_by     : syuname;
+  created_at     : timestampl;
+  changed_by     : syuname;
+  changed_at     : timestampl;
+
+}

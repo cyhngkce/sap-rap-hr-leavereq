@@ -1,0 +1,435 @@
+CLASS lhc_Employee DEFINITION INHERITING FROM cl_abap_behavior_handler.
+  PRIVATE SECTION.
+    METHODS:
+      get_global_authorizations
+        FOR GLOBAL AUTHORIZATION
+        IMPORTING REQUEST requested_authorizations FOR Employee
+        RESULT result,
+
+      setEmployeeId
+        FOR DETERMINE ON MODIFY
+        IMPORTING keys FOR Employee~setEmployeeId,
+
+      setChangedInfo
+        FOR DETERMINE ON MODIFY
+        IMPORTING keys FOR Employee~setChangedInfo,
+
+      validateDepartment
+        FOR VALIDATE ON SAVE
+        IMPORTING keys FOR Employee~validateDepartment,
+
+      validateName
+        FOR VALIDATE ON SAVE
+        IMPORTING keys FOR Employee~validateName,
+
+      validateQuota
+        FOR VALIDATE ON SAVE
+        IMPORTING keys FOR Employee~validateQuota.
+ENDCLASS.
+
+CLASS lhc_Employee IMPLEMENTATION.
+
+  METHOD get_global_authorizations.
+    " Eğitim projesi: tüm işlemler serbest
+    result-%create = if_abap_behv=>auth-allowed.
+    result-%update = if_abap_behv=>auth-allowed.
+    result-%delete = if_abap_behv=>auth-allowed.
+  ENDMETHOD.
+
+
+  METHOD setEmployeeId.
+    " Yeni personele sicil no üret: P0001, P0002, ...
+    READ ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY Employee
+        FIELDS ( EmployeeId )
+        WITH CORRESPONDING #( keys )
+      RESULT DATA(employees).
+
+    " DB'deki en büyük numara
+    SELECT MAX( employee_id )
+      FROM zhr_employee_ks
+      INTO @DATA(lv_max_id).
+
+    DATA(lv_num) = COND i(
+      WHEN lv_max_id IS INITIAL THEN 0
+      ELSE CONV i( lv_max_id+1(4) ) ).
+
+    DATA updates TYPE TABLE FOR UPDATE zc_employee_ks.
+
+    LOOP AT employees INTO DATA(employee).
+      " Zaten numarası varsa dokunma
+      IF employee-EmployeeId IS NOT INITIAL.
+        CONTINUE.
+      ENDIF.
+
+      lv_num += 1.
+      APPEND VALUE #(
+        %tky       = employee-%tky
+        EmployeeId = |P{ lv_num WIDTH = 4 PAD = '0' ALIGN = RIGHT }|
+      ) TO updates.
+    ENDLOOP.
+
+    IF updates IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    MODIFY ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY Employee
+        UPDATE FIELDS ( EmployeeId )
+        WITH updates
+      REPORTED DATA(reported_upd)
+      FAILED   DATA(failed_upd).
+  ENDMETHOD.
+
+
+  METHOD setChangedInfo.
+    READ ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY Employee
+        FIELDS ( EmployeeUuid )
+        WITH CORRESPONDING #( keys )
+      RESULT DATA(employees).
+
+    GET TIME STAMP FIELD DATA(lv_now).
+    DATA(lv_user) = cl_abap_context_info=>get_user_alias( ).
+
+    DATA updates TYPE TABLE FOR UPDATE zc_employee_ks.
+
+    LOOP AT employees INTO DATA(employee).
+      APPEND VALUE #(
+        %tky      = employee-%tky
+        ChangedAt = lv_now
+        ChangedBy = lv_user
+      ) TO updates.
+    ENDLOOP.
+
+    MODIFY ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY Employee
+        UPDATE FIELDS ( ChangedAt ChangedBy )
+        WITH updates
+      REPORTED DATA(reported_upd)
+      FAILED   DATA(failed_upd).
+  ENDMETHOD.
+
+
+  METHOD validateDepartment.
+    READ ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY Employee
+        FIELDS ( DepartmentId )
+        WITH CORRESPONDING #( keys )
+      RESULT DATA(employees).
+
+    LOOP AT employees INTO DATA(employee).
+
+      " 1) Boş kontrolü
+      IF employee-DepartmentId IS INITIAL.
+        APPEND VALUE #( %tky = employee-%tky ) TO failed-employee.
+        APPEND VALUE #(
+          %tky = employee-%tky
+          %msg = new_message_with_text(
+                   severity = if_abap_behv_message=>severity-error
+                   text     = 'Departman Kodu boş olamaz!' )
+          %element-DepartmentId = if_abap_behv=>mk-on
+        ) TO reported-employee.
+        CONTINUE.
+      ENDIF.
+
+      " 2) zhr_departmentks'te var mı?
+      SELECT SINGLE department_id
+        FROM zhr_departmentks
+        WHERE department_id = @employee-DepartmentId
+        INTO @DATA(lv_dept).
+
+      IF sy-subrc <> 0.
+        APPEND VALUE #( %tky = employee-%tky ) TO failed-employee.
+        APPEND VALUE #(
+          %tky = employee-%tky
+          %msg = new_message_with_text(
+                   severity = if_abap_behv_message=>severity-error
+                   text     = |Departman Kodu '{ employee-DepartmentId }' bulunamadı!| )
+          %element-DepartmentId = if_abap_behv=>mk-on
+        ) TO reported-employee.
+      ENDIF.
+
+    ENDLOOP.
+  ENDMETHOD.
+
+
+  METHOD validateName.
+    READ ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY Employee
+        FIELDS ( FirstName LastName )
+        WITH CORRESPONDING #( keys )
+      RESULT DATA(employees).
+
+    LOOP AT employees INTO DATA(employee).
+
+      IF employee-FirstName IS INITIAL.
+        APPEND VALUE #( %tky = employee-%tky ) TO failed-employee.
+        APPEND VALUE #(
+          %tky = employee-%tky
+          %msg = new_message_with_text(
+                   severity = if_abap_behv_message=>severity-error
+                   text     = 'Ad alanı boş olamaz!' )
+          %element-FirstName = if_abap_behv=>mk-on
+        ) TO reported-employee.
+      ENDIF.
+
+      IF employee-LastName IS INITIAL.
+        APPEND VALUE #( %tky = employee-%tky ) TO failed-employee.
+        APPEND VALUE #(
+          %tky = employee-%tky
+          %msg = new_message_with_text(
+                   severity = if_abap_behv_message=>severity-error
+                   text     = 'Soyad alanı boş olamaz!' )
+          %element-LastName = if_abap_behv=>mk-on
+        ) TO reported-employee.
+      ENDIF.
+
+    ENDLOOP.
+  ENDMETHOD.
+
+
+  METHOD validateQuota.
+    READ ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY Employee
+        FIELDS ( AnnualLeaveQuota )
+        WITH CORRESPONDING #( keys )
+      RESULT DATA(employees).
+
+    LOOP AT employees INTO DATA(employee).
+      IF employee-AnnualLeaveQuota <= 0.
+        APPEND VALUE #( %tky = employee-%tky ) TO failed-employee.
+        APPEND VALUE #(
+          %tky = employee-%tky
+          %msg = new_message_with_text(
+                   severity = if_abap_behv_message=>severity-error
+                   text     = 'Yıllık izin hakkı 0''dan büyük olmalıdır!' )
+          %element-AnnualLeaveQuota = if_abap_behv=>mk-on
+        ) TO reported-employee.
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+ENDCLASS.
+
+
+CLASS lhc_LeaveRequest DEFINITION INHERITING FROM cl_abap_behavior_handler.
+  PRIVATE SECTION.
+    METHODS:
+      setLeaveDefaults
+        FOR DETERMINE ON MODIFY
+        IMPORTING keys FOR LeaveRequest~setLeaveDefaults,
+
+      validateDates
+        FOR VALIDATE ON SAVE
+        IMPORTING keys FOR LeaveRequest~validateDates,
+
+      validateLeaveDays
+        FOR VALIDATE ON SAVE
+        IMPORTING keys FOR LeaveRequest~validateLeaveDays,
+      calcLeaveDays FOR DETERMINE ON MODIFY
+            keys FOR LeaveRequest~calcLeaveDays.
+ENDCLASS.
+
+CLASS lhc_LeaveRequest IMPLEMENTATION.
+
+  METHOD setLeaveDefaults.
+    READ ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY LeaveRequest
+        FIELDS ( EmployeeUuid LeaveId Status )
+        WITH CORRESPONDING #( keys )
+      RESULT DATA(leaves).
+
+    DATA updates TYPE TABLE FOR UPDATE zc_employee_ks\\LeaveRequest.
+
+    LOOP AT leaves INTO DATA(leave).
+
+      DATA ls_upd TYPE STRUCTURE FOR UPDATE zc_employee_ks\\LeaveRequest.
+      CLEAR ls_upd.
+      ls_upd-%tky = leave-%tky.
+
+      IF leave-Status IS INITIAL.
+        ls_upd-Status = 'N'.
+      ENDIF.
+
+      IF leave-LeaveId IS INITIAL.
+        " Aktif tablodaki en büyük numara
+        SELECT MAX( leave_id )
+          FROM zhr_leave_req_ks
+          WHERE employee_uuid = @leave-EmployeeUuid
+          INTO @DATA(lv_max_db).
+
+        " Draft tablosundaki en büyük numara
+        SELECT MAX( leaveid )
+          FROM zhr_leave_rqks_d
+          WHERE employeeuuid = @leave-EmployeeUuid
+          INTO @DATA(lv_max_dr).
+
+        DATA(lv_max) = COND #( WHEN lv_max_dr > lv_max_db
+                               THEN lv_max_dr ELSE lv_max_db ).
+
+        DATA(lv_num) = COND i( WHEN lv_max IS INITIAL THEN 1
+                               ELSE CONV i( lv_max+1(4) ) + 1 ).
+
+        ls_upd-LeaveId = |L{ lv_num WIDTH = 4 PAD = '0' ALIGN = RIGHT }|.
+      ENDIF.
+
+      APPEND ls_upd TO updates.
+    ENDLOOP.
+
+    IF updates IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    MODIFY ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY LeaveRequest
+        UPDATE FIELDS ( LeaveId Status )
+        WITH updates
+      REPORTED DATA(reported_upd)
+      FAILED   DATA(failed_upd).
+  ENDMETHOD.
+
+
+  METHOD validateDates.
+    READ ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY LeaveRequest
+        FIELDS ( StartDate EndDate )
+        WITH CORRESPONDING #( keys )
+      RESULT DATA(leaves).
+
+    LOOP AT leaves INTO DATA(leave).
+
+      IF leave-StartDate IS INITIAL.
+        APPEND VALUE #( %tky = leave-%tky ) TO failed-leaverequest.
+        APPEND VALUE #(
+          %tky = leave-%tky
+          %msg = new_message_with_text(
+                   severity = if_abap_behv_message=>severity-error
+                   text     = 'Başlangıç tarihi boş olamaz!' )
+          %element-StartDate = if_abap_behv=>mk-on
+        ) TO reported-leaverequest.
+        CONTINUE.
+      ENDIF.
+
+      IF leave-EndDate < leave-StartDate.
+        APPEND VALUE #( %tky = leave-%tky ) TO failed-leaverequest.
+        APPEND VALUE #(
+          %tky = leave-%tky
+          %msg = new_message_with_text(
+                   severity = if_abap_behv_message=>severity-error
+                   text     = 'Bitiş tarihi başlangıç tarihinden önce olamaz!' )
+          %element-EndDate = if_abap_behv=>mk-on
+        ) TO reported-leaverequest.
+      ENDIF.
+
+    ENDLOOP.
+  ENDMETHOD.
+
+
+  METHOD validateLeaveDays.
+    READ ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY LeaveRequest
+        FIELDS ( EmployeeUuid LeaveUuid LeaveType LeaveDays )
+        WITH CORRESPONDING #( keys )
+      RESULT DATA(leaves).
+
+    LOOP AT leaves INTO DATA(leave).
+
+      " --- Kontrol 1: pozitif gün sayısı ---
+      IF leave-LeaveDays <= 0.
+        APPEND VALUE #( %tky = leave-%tky ) TO failed-leaverequest.
+        APPEND VALUE #(
+          %tky = leave-%tky
+          %msg = new_message_with_text(
+                   severity = if_abap_behv_message=>severity-error
+                   text     = 'İzin gün sayısı 0''dan büyük olmalıdır!' )
+          %element-LeaveDays = if_abap_behv=>mk-on
+        ) TO reported-leaverequest.
+        CONTINUE.
+      ENDIF.
+
+      " --- Kontrol 2: kota kontrolü sadece kotadan düşen tiplerde ---
+      SELECT SINGLE affects_quota
+        FROM zhr_ltype_vh_ks
+        WHERE leave_type = @leave-LeaveType
+        INTO @DATA(lv_affects).
+
+      IF lv_affects <> 'X'.
+        CONTINUE.   " Rapor / ücretsiz izin: kota kontrolü yok
+      ENDIF.
+
+      " Personelin kotasını PARENT üzerinden oku
+      " (draft'taki henüz kaydedilmemiş personel de bulunur!)
+      READ ENTITIES OF zc_employee_ks IN LOCAL MODE
+        ENTITY LeaveRequest BY \_Employee
+          FIELDS ( AnnualLeaveQuota )
+          WITH VALUE #( ( %tky = leave-%tky ) )
+        RESULT DATA(parents).
+
+      DATA(parent) = VALUE #( parents[ 1 ] OPTIONAL ).
+
+      " Onaylı + kotadan düşen izinlerin toplamı (bu talep hariç)
+      SELECT SUM( lr~leave_days )
+        FROM zhr_leave_req_ks AS lr
+        INNER JOIN zhr_ltype_vh_ks AS lt
+          ON lr~leave_type = lt~leave_type
+        WHERE lr~employee_uuid = @leave-EmployeeUuid
+          AND lr~status        = 'A'
+          AND lt~affects_quota = 'X'
+          AND lr~leave_uuid   <> @leave-LeaveUuid
+        INTO @DATA(lv_used).
+
+      DATA(lv_remaining) = parent-AnnualLeaveQuota - lv_used.
+
+      IF leave-LeaveDays > lv_remaining.
+        APPEND VALUE #( %tky = leave-%tky ) TO failed-leaverequest.
+        APPEND VALUE #(
+          %tky = leave-%tky
+          %msg = new_message_with_text(
+                   severity = if_abap_behv_message=>severity-error
+                   text     = |Kalan izin hakkı { lv_remaining } gün, | &&
+                              |talep edilen { leave-LeaveDays } gün!| )
+          %element-LeaveDays = if_abap_behv=>mk-on
+        ) TO reported-leaverequest.
+      ENDIF.
+
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD calcLeaveDays.
+    " Gün sayısı = bitiş - başlangıç + 1 (her iki gün dahil)
+    READ ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY LeaveRequest
+        FIELDS ( StartDate EndDate )
+        WITH CORRESPONDING #( keys )
+      RESULT DATA(leaves).
+
+    DATA updates TYPE TABLE FOR UPDATE zc_employee_ks\\LeaveRequest.
+
+    LOOP AT leaves INTO DATA(leave).
+      " İki tarih de dolu ve tutarlı değilse hesaplama yapma
+      IF leave-StartDate IS INITIAL
+      OR leave-EndDate   IS INITIAL
+      OR leave-EndDate < leave-StartDate.
+        CONTINUE.
+      ENDIF.
+
+      APPEND VALUE #(
+        %tky      = leave-%tky
+        LeaveDays = leave-EndDate - leave-StartDate + 1
+      ) TO updates.
+    ENDLOOP.
+
+    IF updates IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    MODIFY ENTITIES OF zc_employee_ks IN LOCAL MODE
+      ENTITY LeaveRequest
+        UPDATE FIELDS ( LeaveDays )
+        WITH updates
+      REPORTED DATA(reported_upd)
+      FAILED   DATA(failed_upd).
+  ENDMETHOD.
+
+ENDCLASS.

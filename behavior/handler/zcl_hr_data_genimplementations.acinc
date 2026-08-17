@@ -1,0 +1,141 @@
+CLASS zcl_hr_data_gen DEFINITION
+ PUBLIC
+ FINAL
+ CREATE PUBLIC.
+ PUBLIC SECTION.
+ INTERFACES if_oo_adt_classrun.
+ENDCLASS.
+CLASS zcl_hr_data_gen IMPLEMENTATION.
+ METHOD if_oo_adt_classrun~main.
+    GET TIME STAMP FIELD DATA(lv_now).
+    DATA(lv_user) = cl_abap_context_info=>get_user_alias( ).
+
+    " ---------------------------------------------------------
+    " 1) Eski verileri temizle (draft dahil, child'dan parent'a)
+    " ---------------------------------------------------------
+    DELETE FROM zhr_leave_rqks_d.
+    DELETE FROM zhr_employeeks_d.
+    DELETE FROM zhr_leave_req_ks.
+    DELETE FROM zhr_employee_ks.
+    DELETE FROM zhr_departmentks.
+    DELETE FROM zhr_ltype_vh_ks.
+
+    " ---------------------------------------------------------
+    " 2) Personel UUID'lerini önceden üret
+    " ---------------------------------------------------------
+    DATA(lv_u1) = cl_system_uuid=>create_uuid_x16_static( ).
+    DATA(lv_u2) = cl_system_uuid=>create_uuid_x16_static( ).
+    DATA(lv_u3) = cl_system_uuid=>create_uuid_x16_static( ).
+    DATA(lv_u4) = cl_system_uuid=>create_uuid_x16_static( ).
+    DATA(lv_u5) = cl_system_uuid=>create_uuid_x16_static( ).
+
+    " ---------------------------------------------------------
+    " 3) İzin Tipleri (Value Help)
+    " ---------------------------------------------------------
+    DATA lt_ltype TYPE TABLE OF zhr_ltype_vh_ks.
+    lt_ltype = VALUE #(
+      ( leave_type = 'ANNL' type_text = 'Yıllık İzin'      affects_quota = 'X' )
+      ( leave_type = 'SICK' type_text = 'Rapor / Hastalık' affects_quota = ''  )
+      ( leave_type = 'UNPD' type_text = 'Ücretsiz İzin'    affects_quota = ''  ) ).
+    MODIFY zhr_ltype_vh_ks FROM TABLE @lt_ltype.
+
+    " ---------------------------------------------------------
+    " 4) Departmanlar
+    " ---------------------------------------------------------
+    DATA lt_dept TYPE TABLE OF zhr_departmentks.
+    lt_dept = VALUE #(
+      created_by = lv_user created_at = lv_now
+      ( department_id = 'IT'  department_name = 'Bilgi Teknolojileri'
+        cost_center = 'CC1000' location = 'İstanbul' is_active = 'X' )
+      ( department_id = 'HR'  department_name = 'İnsan Kaynakları'
+        cost_center = 'CC2000' location = 'İstanbul' is_active = 'X' )
+      ( department_id = 'FIN' department_name = 'Finans'
+        cost_center = 'CC3000' location = 'Ankara'   is_active = 'X' )
+      ( department_id = 'SLS' department_name = 'Satış'
+        cost_center = 'CC4000' location = 'İzmir'    is_active = ''  ) ).
+    MODIFY zhr_departmentks FROM TABLE @lt_dept.
+
+    " ---------------------------------------------------------
+    " 5) Personeller
+    " ---------------------------------------------------------
+    DATA lt_emp TYPE TABLE OF zhr_employee_ks.
+    lt_emp = VALUE #(
+      salary_currency = 'TRY' created_by = lv_user created_at = lv_now
+      ( employee_uuid = lv_u1 employee_id = 'P0001' department_id = 'IT'
+        first_name = 'Ahmet' last_name = 'Yılmaz'
+        email = 'ahmet.yilmaz@firma.com' job_title = 'ABAP Developer'
+        hire_date = '20220301' annual_leave_quota = '14.0'
+        monthly_salary = '85000.00' is_active = 'X' )
+      ( employee_uuid = lv_u2 employee_id = 'P0002' department_id = 'IT'
+        first_name = 'Elif' last_name = 'Kaya'
+        email = 'elif.kaya@firma.com' job_title = 'Basis Uzmanı'
+        hire_date = '20200715' annual_leave_quota = '20.0'
+        monthly_salary = '95000.00' is_active = 'X' )
+      ( employee_uuid = lv_u3 employee_id = 'P0003' department_id = 'HR'
+        first_name = 'Mehmet' last_name = 'Demir'
+        email = 'mehmet.demir@firma.com' job_title = 'İK Uzmanı'
+        hire_date = '20230110' annual_leave_quota = '14.0'
+        monthly_salary = '70000.00' is_active = 'X' )
+      ( employee_uuid = lv_u4 employee_id = 'P0004' department_id = 'FIN'
+        first_name = 'Zeynep' last_name = 'Şahin'
+        email = 'zeynep.sahin@firma.com' job_title = 'Mali İşler Uzmanı'
+        hire_date = '20190520' annual_leave_quota = '20.0'
+        monthly_salary = '90000.00' is_active = 'X' )
+      ( employee_uuid = lv_u5 employee_id = 'P0005' department_id = 'SLS'
+        first_name = 'Can' last_name = 'Öztürk'
+        email = 'can.ozturk@firma.com' job_title = 'Satış Temsilcisi'
+        hire_date = '20240201' annual_leave_quota = '14.0'
+        monthly_salary = '60000.00' is_active = '' ) ).
+    MODIFY zhr_employee_ks FROM TABLE @lt_emp.
+
+    " ---------------------------------------------------------
+    " 6) İzin Talepleri
+    "    status: N = Yeni, A = Onaylı, R = Red
+    " ---------------------------------------------------------
+    DATA lt_leave TYPE TABLE OF zhr_leave_req_ks.
+    lt_leave = VALUE #(
+      created_by = lv_user created_at = lv_now
+      ( leave_uuid = cl_system_uuid=>create_uuid_x16_static( )
+        employee_uuid = lv_u1 leave_id = 'L0001' leave_type = 'ANNL'
+        start_date = '20260601' end_date = '20260605' leave_days = '5.0'
+        status = 'A' note_text = 'Yaz tatili' )
+      ( leave_uuid = cl_system_uuid=>create_uuid_x16_static( )
+        employee_uuid = lv_u1 leave_id = 'L0002' leave_type = 'ANNL'
+        start_date = '20260810' end_date = '20260817' leave_days = '8.0'
+        status = 'A' note_text = 'Bayram tatili' )
+      ( leave_uuid = cl_system_uuid=>create_uuid_x16_static( )
+        employee_uuid = lv_u1 leave_id = 'L0003' leave_type = 'SICK'
+        start_date = '20260210' end_date = '20260212' leave_days = '3.0'
+        status = 'A' note_text = 'Grip raporu' )
+      ( leave_uuid = cl_system_uuid=>create_uuid_x16_static( )
+        employee_uuid = lv_u2 leave_id = 'L0001' leave_type = 'ANNL'
+        start_date = '20260706' end_date = '20260710' leave_days = '5.0'
+        status = 'A' )
+      ( leave_uuid = cl_system_uuid=>create_uuid_x16_static( )
+        employee_uuid = lv_u2 leave_id = 'L0002' leave_type = 'ANNL'
+        start_date = '20261221' end_date = '20261225' leave_days = '5.0'
+        status = 'N' note_text = 'Yılbaşı planı' )
+      ( leave_uuid = cl_system_uuid=>create_uuid_x16_static( )
+        employee_uuid = lv_u3 leave_id = 'L0001' leave_type = 'ANNL'
+        start_date = '20260504' end_date = '20260515' leave_days = '12.0'
+        status = 'A' note_text = 'Uzun tatil' )
+      ( leave_uuid = cl_system_uuid=>create_uuid_x16_static( )
+        employee_uuid = lv_u4 leave_id = 'L0001' leave_type = 'UNPD'
+        start_date = '20260901' end_date = '20260930' leave_days = '22.0'
+        status = 'N' note_text = 'Ücretsiz izin talebi' )
+      ( leave_uuid = cl_system_uuid=>create_uuid_x16_static( )
+        employee_uuid = lv_u4 leave_id = 'L0002' leave_type = 'ANNL'
+        start_date = '20260316' end_date = '20260318' leave_days = '3.0'
+        status = 'R' note_text = 'Dönem kapanışı nedeniyle red' ) ).
+    MODIFY zhr_leave_req_ks FROM TABLE @lt_leave.
+
+    COMMIT WORK.
+
+    out->write( |Test verisi yüklendi:| ).
+    out->write( | { lines( lt_ltype ) } izin tipi| ).
+    out->write( | { lines( lt_dept ) } departman| ).
+    out->write( | { lines( lt_emp ) } personel| ).
+    out->write( | { lines( lt_leave ) } izin talebi| ).
+
+ ENDMETHOD.
+ ENDCLASS.

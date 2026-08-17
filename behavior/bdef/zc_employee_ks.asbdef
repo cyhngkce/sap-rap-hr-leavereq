@@ -1,0 +1,127 @@
+managed implementation in class ZBP_C_Employee_KS unique;
+strict ( 2 );
+with draft;
+
+define behavior for ZC_Employee_KS alias Employee
+persistent table zhr_employee_ks
+draft table zhr_employeeks_d
+lock master
+total etag ChangedAt
+authorization master ( global )
+etag master ChangedAt
+{
+  create;
+  update;
+  delete;
+
+  field ( numbering : managed, readonly ) EmployeeUuid;
+
+  field ( readonly ) EmployeeId;
+
+  field ( mandatory ) DepartmentId, FirstName, LastName,
+                      HireDate, AnnualLeaveQuota;
+
+  field ( readonly ) DepartmentName;
+  field ( readonly ) FullName;
+  field ( readonly ) UsedLeaveDays;
+  field ( readonly ) RemainingLeaveDays;
+  field ( readonly ) LeaveUsagePct;
+  field ( readonly ) LeaveCriticality;
+  field ( readonly ) ActiveCriticality;
+  field ( readonly ) CreatedBy, CreatedAt, ChangedBy, ChangedAt;
+
+  determination setEmployeeId    on modify { create; }
+  determination setChangedInfo   on modify { field AnnualLeaveQuota, MonthlySalary; }
+
+  validation validateDepartment on save { create; update; }
+  validation validateName       on save { create; update; }
+  validation validateQuota      on save { create; update; }
+
+  draft action Edit;
+  draft action Activate;
+  draft action Discard;
+  draft action Resume;
+  draft determine action Prepare {
+    validation validateDepartment;
+    validation validateName;
+    validation validateQuota;
+    validation LeaveRequest~validateDates;
+    validation LeaveRequest~validateLeaveDays;
+  }
+
+  association _LeaveRequest { create; }
+
+  mapping for zhr_employee_ks corresponding
+  {
+    EmployeeUuid     = employee_uuid;
+    EmployeeId       = employee_id;
+    DepartmentId     = department_id;
+    FirstName        = first_name;
+    LastName         = last_name;
+    Email            = email;
+    JobTitle         = job_title;
+    HireDate         = hire_date;
+    AnnualLeaveQuota = annual_leave_quota;
+    MonthlySalary    = monthly_salary;
+    SalaryCurrency   = salary_currency;
+    IsActive         = is_active;
+    CreatedBy        = created_by;
+    CreatedAt        = created_at;
+    ChangedBy        = changed_by;
+    ChangedAt        = changed_at;
+  }
+}
+
+define behavior for ZC_LeaveRequest_ks alias LeaveRequest
+persistent table zhr_leave_req_ks
+draft table zhr_leave_rqks_d
+lock dependent by _Employee
+authorization dependent by _Employee
+etag dependent by _Employee
+{
+  update;
+  delete;
+
+  field ( numbering : managed, readonly ) LeaveUuid;
+  field ( readonly ) EmployeeUuid;
+
+  field ( readonly ) Status;
+  field ( readonly ) LeaveDays;
+
+  field ( readonly )
+    TypeText,
+    AffectsQuota,
+    StatusText,
+    StatusCriticality,
+    CreatedBy, CreatedAt, ChangedBy, LastChangedAt;
+
+  field ( mandatory )
+    LeaveType,
+    StartDate,
+    EndDate;
+
+  determination setLeaveDefaults on modify { create; field LeaveType; }
+  determination calcLeaveDays    on modify { field StartDate, EndDate; }
+
+  validation validateDates     on save { create; update; }
+  validation validateLeaveDays on save { create; update; }
+
+  association _Employee;
+
+  mapping for zhr_leave_req_ks corresponding
+  {
+    LeaveUuid    = leave_uuid;
+    EmployeeUuid = employee_uuid;
+    LeaveId      = leave_id;
+    LeaveType    = leave_type;
+    StartDate    = start_date;
+    EndDate      = end_date;
+    LeaveDays    = leave_days;
+    Status       = status;
+    NoteText     = note_text;
+    CreatedBy    = created_by;
+    CreatedAt    = created_at;
+    ChangedBy    = changed_by;
+    LastChangedAt    = changed_at;
+  }
+}

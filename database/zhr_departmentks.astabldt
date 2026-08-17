@@ -1,0 +1,19 @@
+@EndUserText.label : 'HR Departman Ana Tablosu'
+@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE
+@AbapCatalog.tableCategory : #TRANSPARENT
+@AbapCatalog.deliveryClass : #A
+@AbapCatalog.dataMaintenance : #RESTRICTED
+define table zhr_departmentks {
+
+  key client        : abap.clnt not null;
+  key department_id : abap.char(10) not null;
+  department_name   : abap.char(100);
+  cost_center       : abap.char(10);
+  location          : abap.char(50);
+  is_active         : abap_boolean;
+  created_by        : syuname;
+  created_at        : timestampl;
+  changed_by        : syuname;
+  changed_at        : timestampl;
+
+}

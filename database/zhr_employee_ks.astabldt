@@ -1,0 +1,27 @@
+@EndUserText.label : 'HR Personel Ana Tablosu'
+@AbapCatalog.enhancement.category : #NOT_EXTENSIBLE
+@AbapCatalog.tableCategory : #TRANSPARENT
+@AbapCatalog.deliveryClass : #A
+@AbapCatalog.dataMaintenance : #RESTRICTED
+define table zhr_employee_ks {
+
+  key client         : abap.clnt not null;
+  key employee_uuid  : sysuuid_x16 not null;
+  employee_id        : abap.char(10);
+  department_id      : abap.char(10) not null;
+  first_name         : abap.char(50);
+  last_name          : abap.char(50);
+  email              : abap.char(100);
+  job_title          : abap.char(50);
+  hire_date          : abap.dats;
+  annual_leave_quota : abap.dec(5,1);
+  salary_currency    : waers;
+  @Semantics.amount.currencyCode : 'zhr_employee_ks.salary_currency'
+  monthly_salary     : abap.curr(15,2);
+  is_active          : abap_boolean;
+  created_by         : syuname;
+  created_at         : timestampl;
+  changed_by         : syuname;
+  changed_at         : timestampl;
+
+}
